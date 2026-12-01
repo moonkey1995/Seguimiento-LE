@@ -139,9 +139,9 @@ Data <- Data %>%
 
 unique(Data$Inicio)
 
-Final<-Data %>% filter(Inicio%in%c("07:00" ,"08:00" ,"09:00", "12:00" ,"13:30", "14:30" ,
+Final<-Data %>% filter(Inicio%in%c("06:00","07:00" ,"08:00" ,"09:00", "12:00" ,"13:30", "14:30" ,
                             "15:30" ,"16:30","17:30","18:30", "19:30", "20:30" ,"21:30", "22:30")) %>% 
-  mutate(Fin=case_when(Inicio=="07:00"~"08:00",Inicio=="08:00"~"09:00",
+  mutate(Fin=case_when(Inicio == "06:00"~"07:00",Inicio=="07:00"~"08:00",Inicio=="08:00"~"09:00",
                        Inicio=="09:00"~"12:00",Inicio=="12:00"~"13:30",
                        Inicio=="13:30"~"14:30",Inicio=="14:30"~"15:30",
                        Inicio=="15:30"~"16:30",Inicio=="16:30"~"17:30",
@@ -427,6 +427,17 @@ Franjas {data-orientation=rows }
 Row {.tabset .tabset-fade data-height=850}
 -----------------------------------------------------------------------
 
+### 06:00-07:00
+
+<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
+<div>
+```{r,fig.width=12,fig.height=4}
+f6 <- Serie("06:00")
+f6[[1]]
+```
+
+
+
 ### 07:00-08:00
 
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
@@ -648,7 +659,7 @@ Row {.tabset .tabset-fade data-height=500}
 <div>
 ```{r,fig.width=12,fig.height=7}
 # Lista de horarios
-horarios <- c("07:00","08:00","09:00","12:00","13:30","14:30","15:30","16:30",
+horarios <- c("06:00","07:00","08:00","09:00","12:00","13:30","14:30","15:30","16:30",
               "18:30","19:30","20:30","21:30","22:30")
 
 
@@ -666,21 +677,27 @@ plots <- map(horarios, ~ SerieGrid(.x)[[1]] %>%
 p <- subplot(plots, nrows = 4, shareX = TRUE, shareY = FALSE)
 
 # Agregar títulos flotantes
+
 p %>% layout(title = "Grid Series",
   annotations = list(
-    list(x = 0.09, y = 1, text = "07:00", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.37,  y = 1, text = "08:00", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.62, y = 1, text = "09:00", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.9, y = 1, text = "12:00", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.09,  y = 0.72, text = "13:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.37, y = 0.72, text = "14:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.62, y = 0.72, text = "15:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.9, y = 0.72, text = "16:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.09, y = 0.46, text = "18:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.37, y = 0.46, text = "19:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.62, y = 0.46, text = "20:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.9, y = 0.46, text = "21:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.09, y = 0.16, text = "22:30", showarrow = FALSE, xref='paper', yref='paper')
+    # Fila 1
+    list(x = 0.09, y = 1,    text = "06:00", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.37, y = 1,    text = "07:00", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.62, y = 1,    text = "08:00", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.90, y = 1,    text = "09:00", showarrow = FALSE, xref='paper', yref='paper'),
+    # Fila 2
+    list(x = 0.09, y = 0.72, text = "12:00", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.37, y = 0.72, text = "13:30", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.62, y = 0.72, text = "14:30", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.90, y = 0.72, text = "15:30", showarrow = FALSE, xref='paper', yref='paper'),
+    # Fila 3
+    list(x = 0.09, y = 0.46, text = "16:30", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.37, y = 0.46, text = "18:30", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.62, y = 0.46, text = "19:30", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.90, y = 0.46, text = "20:30", showarrow = FALSE, xref='paper', yref='paper'),
+    # Fila 4
+    list(x = 0.09, y = 0.16, text = "21:30", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.37, y = 0.16, text = "22:30", showarrow = FALSE, xref='paper', yref='paper')
   )
 )
 
@@ -697,8 +714,9 @@ Row {.tabset .tabset-fade data-height=400}
 
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
 <div>
+
 ```{r,fig.width=12,fig.height=5}
-BaseJunta<-rbind(Serie("07:00")[[3]],Serie("08:00")[[3]],Serie("09:00")[[3]],Serie("12:00")[[3]],Serie("13:30")[[3]],Serie("14:30")[[3]],Serie("15:30")[[3]],Serie("16:30")[[3]],Serie("18:30")[[3]],Serie("19:30")[[3]],Serie("20:30")[[3]],Serie("21:30")[[3]],Serie("22:30")[[3]])
+BaseJunta<-rbind(Serie("06:00")[[3]],Serie("07:00")[[3]],Serie("08:00")[[3]],Serie("09:00")[[3]],Serie("12:00")[[3]],Serie("13:30")[[3]],Serie("14:30")[[3]],Serie("15:30")[[3]],Serie("16:30")[[3]],Serie("18:30")[[3]],Serie("19:30")[[3]],Serie("20:30")[[3]],Serie("21:30")[[3]],Serie("22:30")[[3]])
 n<-length(levels(BaseJunta$Date))
 levels(BaseJunta$Date)<-c(levels(BaseJunta$Date)[1:8],levels(BaseJunta$Date)[9:n] %>% as.Date() %>% sort() %>% as.character.Date())
 #BaseJunta %>% ggplot(aes(x=Date,y=`rat#`,group=Inicio,col=Inicio))+geom_line()
@@ -736,7 +754,7 @@ Row {.tabset .tabset-fade data-height=400}
 
 <div>
 ```{r,results='asis'}
-Resumen<-rbind(f7[[4]],f8[[4]],f9[[4]],f12[[4]],f13[[4]],f14[[4]],f15[[4]],f16[[4]],f18[[4]],f19[[4]],f20[[4]],f21[[4]],f22[[4]])
+Resumen<-rbind(f6[[4]],f7[[4]],f8[[4]],f9[[4]],f12[[4]],f13[[4]],f14[[4]],f15[[4]],f16[[4]],f18[[4]],f19[[4]],f20[[4]],f21[[4]],f22[[4]])
 
 tabla<-function(franja){
 #franja="07:00"
@@ -748,6 +766,17 @@ Filtro %>%
   kable_styling(bootstrap_options = "condensed",
                 full_width = FALSE, font_size = 12, position = "center")
 }
+```
+
+<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
+<div>
+```{r}
+tabla("06:00")
+```
+
+</div>
+<div>
+```{r}
 tabla("07:00")
 ```
 </div>
@@ -904,7 +933,7 @@ tabla("22:30")
         <span>Análisis a detalle por horario</span>
       </div>
       <div class="mod-body">
-        <p>Sub-pestañas por franja horaria (07:00–22:30 hrs). Cada franja despliega dos gráficas complementarias, representa un año móvil:</p>
+        <p>Sub-pestañas por franja horaria (06:00–22:30 hrs). Cada franja despliega dos gráficas complementarias, representa un año móvil:</p>
         <div class="met-sub-list">
           <div class="met-sub-item">
             <h4>A) Gráfica de tendencia — histórico vs. reciente</h4>

@@ -243,6 +243,29 @@ Serie <- function(franja){
 
   sem_texto <- if (nrow(S1) > 0 && !is.na(S1$Rat_miles[1])) round(S1$Rat_miles[1], 0) else "S/D"
 
+  # Promedio anual combinado (Programmes + Timebands sin duplicar fechas)
+  fechas_prog <- as.Date(filtro$Date)
+
+  vals_prog <- filtro %>%
+    filter(as.Date(Date) >= lastyear, as.Date(Date) <= today) %>%
+    pull(`rat#`)
+
+  vals_timebands <- filtro2 %>%
+    filter(
+      as.Date(Date) >= lastyear,
+      as.Date(Date) <= today,
+      !as.Date(Date) %in% fechas_prog
+    ) %>%
+    pull(`rat#`)
+
+  vals_anual <- c(vals_timebands, vals_prog)
+  anual_texto <- if (length(vals_anual) > 0 && !all(is.na(vals_anual))) {
+    round(mean(vals_anual, na.rm = TRUE), 0)
+  } else {
+    "S/D"
+  }
+  
+  
   Promedios <- bind_rows(M6, M5, M4, S12, S11, S10, S9) %>% 
     filter(!is.na(Rat_miles))
 
@@ -440,7 +463,7 @@ Serie <- function(franja){
     ))
 
     texto_resumen <- paste0(
-      "<b>Semestre:</b> ", sem_texto, "<br>",
+      "<b>Anual:</b> ", anual_texto, "<br>",
       "<b>μ diario:</b> ", mu_txt, "<br>",
       "<b>Banda σ:</b> ", sd_txt, "<br>",
       "<b>Máx alza:</b> <span style='color:forestgreen'>", max_alza, "</span><br>",
@@ -986,7 +1009,11 @@ plot_ly(
 ) %>% 
   layout(
     title = "Rating Miles por franja",
-    xaxis = list(title = "Fecha", tickangle = -90),
+   xaxis = list(
+      title = "Fecha",
+      tickangle = -90,
+      tickfont = list(size = 8)  # <-- Agrega esta línea (ajusta el número a tu gusto)
+    ),
     yaxis = list(title = "Rating miles"),
     legend = list(
       orientation = "h",

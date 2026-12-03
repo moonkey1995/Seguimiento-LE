@@ -13,6 +13,18 @@ params:
     max: '2026-12-31'
     min: '2017-01-01'
     value: !r Sys.Date()+3
+  size_x_franjas:
+    input: numeric
+    label: "Tamaño de fechas en eje X (Franjas):"
+    value: 8
+    min: 4
+    max: 18
+  size_x_grid:
+    input: numeric
+    label: "Tamaño de fechas en eje X (Grid):"
+    value: 8
+    min: 4
+    max: 18
 ---
 
 <style>
@@ -51,32 +63,30 @@ font-family:  calibri light;
     padding-right: 18px;
 }
 div.scroll{
-    max.height:200px;
+    max-height:200px;
     overflow:scroll;
 }
 .nav-tabs-custom .nav-tabs li.active a {
-  font-size: 14px;
+  font-size: 12px;
   color: #fdefec;
   background-color: #ee644a;
   font-family:  calibri light;
   font-weight: bold;
 }
 .nav-tabs-custom .nav-tabs li:not(.active) a {
-  font-size: 14px;
+  font-size: 12px;
   font-family:  calibri light;
 }
 
 .plotly .gtitle {font-size: 12px !important;}
-.plotly .xtick text { font-size: 10px !important; }
 .plotly .ytick text { font-size: 10px !important; }
-
 </style>
 
 
 ```{r setup, include=FALSE}
-options(digits=22,scipen = 999)
+options(digits = 22, scipen = 999)
 
-# paquetes
+# Paquetes
 require(rio)
 require(shinydashboard)
 require(tidyverse)
@@ -99,93 +109,111 @@ require(formattable)
 require(caret)
 require(plotly)
 require(ggrepel)
-library(ggplot2)
 library(fpp2)
 library(zoo)
 library(tseries)
-library(ggrepel)
 require(purrr)
 ```
 
 ```{r, include=FALSE}
-ruta<-paste(getwd())
+ruta <- paste(getwd())
 
-data<-read_excel(paste0(ruta,"/Programmes Seguimiento LE_2.xlsx"),
-                 col_types = c("text","text","date","date","text","text","numeric","numeric")) 
-
+data <- read_excel(
+  paste0(ruta, "/Programmes Seguimiento LE_2.xlsx"),
+  col_types = c("text", "text", "date", "date", "text", "text", "numeric", "numeric")
+)
 
 data <- data %>% 
-  mutate(`Start Time` = format(`Start Time`, format = "%H:%M:%S")) 
+  mutate(`Start Time` = format(`Start Time`, format = "%H:%M:%S"))
 
+Data <- data %>% 
+  mutate(
+    Horas = as.numeric(substr(`Start Time`, 1, 2)),
+    Minutos = as.numeric(substr(`Start Time`, 4, 5)),
+    Minutos_n = ifelse(Minutos %% 6 == 0, Minutos, Minutos + (10 - Minutos %% 10))
+  )
 
-
-##  mutate(`Description`=ifelse(`Description`=="HOY CELEBREMOS","HOY",`Description`))
-
-Data<-data %>% mutate(Horas=as.numeric(substr(`Start Time`,1,2)),Minutos=as.numeric(substr(`Start Time`,4,5)),
-                      Minutos_n=ifelse(Minutos%%6==0,Minutos,Minutos+(10-Minutos%%10)))
-
-
-Data<-Data %>% filter(weekdays(Date)%in%c("lunes","martes","miércoles","jueves","viernes")) %>% 
-  mutate(Horas=ifelse(Minutos_n==60,Horas+1,Horas),Minutos_n=ifelse(Minutos_n==60|Minutos_n==10,0,Minutos_n)) %>% 
-  mutate(Inicio=paste0(ifelse(nchar(Horas)==1,"0",""),Horas,":",ifelse(nchar(Minutos_n)==1,"0",""),Minutos_n))
-
-unique(Data$Inicio)
+# Filtro de lunes a viernes (independiente del idioma del sistema operativo)
+Data <- Data %>% 
+  filter(lubridate::wday(Date, week_start = 1) %in% 1:5) %>% 
+  mutate(
+    Horas = ifelse(Minutos_n == 60, Horas + 1, Horas),
+    Minutos_n = ifelse(Minutos_n == 60 | Minutos_n == 10, 0, Minutos_n)
+  ) %>% 
+  mutate(
+    Inicio = paste0(
+      ifelse(nchar(Horas) == 1, "0", ""), Horas, ":",
+      ifelse(nchar(Minutos_n) == 1, "0", ""), Minutos_n
+    )
+  )
 
 Data <- Data %>% 
   mutate(Inicio = case_when(
     Inicio == "17:30" ~ "16:30",
-    TRUE ~ Inicio  # Esto mantiene igual todo lo que NO sea "17:30"
+    TRUE ~ Inicio
   ))
 
-unique(Data$Inicio)
+Final <- Data %>% 
+  filter(Inicio %in% c("06:00", "07:00", "08:00", "09:00", "12:00", "13:30", "14:30",
+                       "15:30", "16:30", "17:30", "18:30", "19:30", "20:30", "21:30", "22:30")) %>% 
+  mutate(Fin = case_when(
+    Inicio == "06:00" ~ "07:00",
+    Inicio == "07:00" ~ "08:00",
+    Inicio == "08:00" ~ "09:00",
+    Inicio == "09:00" ~ "12:00",
+    Inicio == "12:00" ~ "13:30",
+    Inicio == "13:30" ~ "14:30",
+    Inicio == "14:30" ~ "15:30",
+    Inicio == "15:30" ~ "16:30",
+    Inicio == "16:30" ~ "17:30",
+    Inicio == "17:30" ~ "18:30",
+    Inicio == "18:30" ~ "19:30",
+    Inicio == "19:30" ~ "20:30",
+    Inicio == "20:30" ~ "21:30",
+    Inicio == "21:30" ~ "22:30",
+    Inicio == "22:30" ~ "23:07"
+  ))
 
-Final<-Data %>% filter(Inicio%in%c("06:00","07:00" ,"08:00" ,"09:00", "12:00" ,"13:30", "14:30" ,
-                            "15:30" ,"16:30","17:30","18:30", "19:30", "20:30" ,"21:30", "22:30")) %>% 
-  mutate(Fin=case_when(Inicio == "06:00"~"07:00",Inicio=="07:00"~"08:00",Inicio=="08:00"~"09:00",
-                       Inicio=="09:00"~"12:00",Inicio=="12:00"~"13:30",
-                       Inicio=="13:30"~"14:30",Inicio=="14:30"~"15:30",
-                       Inicio=="15:30"~"16:30",Inicio=="16:30"~"17:30",
-                       Inicio == "17:30"~"18:30",
-                       Inicio=="18:30"~"19:30",Inicio=="19:30"~"20:30",
-                       Inicio=="20:30"~"21:30",Inicio=="21:30"~"22:30",
-                       Inicio=="22:30"~"23:07")) 
+### Parámetros de ventanas móviles
+today     <- Sys.Date() - 1
+twomonths <- today - 55
+S1_U      <- twomonths - 1
+S1_L      <- S1_U - 6
+S2_U      <- S1_L - 1
+S2_L      <- S2_U - 6
+S3_U      <- S2_L - 1
+S3_L      <- S3_U - 6
+S4_U      <- S3_L - 1
+S4_L      <- S4_U - 6
+M1_U      <- S4_L - 1
+M1_L      <- M1_U - 29
+M2_U      <- M1_L - 1
+M2_L      <- M2_U - 29
+M3_U      <- M2_L - 1
+M3_L      <- M3_U - 29
+Sem       <- M3_L - 1
+lastyear  <- Sem - 180
 
-### Parámetros
+### Serie franjas
+Franjas <- read_excel(
+  paste0(ruta, "/Time LE Franjas_2.xlsx"),
+  col_types = c("text", "text", "date", "date", "numeric")
+) %>% 
+  drop_na() %>% 
+  mutate(`Start Time` = format(`Start Time`, format = "%H:%M:%S")) %>% 
+  mutate(Inicio = substr(`Start Time`, 1, 5)) %>% 
+  rename(`rat#` = 5)
+##################### ojito monica ocupo p2+ y yo p.2+ (rename por posición 5 acepta ambos nombres automáticamente)
 
-today<-Sys.Date()-1
-twomonths<-today-55
-S1_U<-twomonths-1
-S1_L<-S1_U-6
-S2_U<-S1_L-1
-S2_L<-S2_U-6
-S3_U<-S2_L-1
-S3_L<-S3_U-6
-S4_U<-S3_L-1
-S4_L<-S4_U-6
-M1_U<-S4_L-1
-M1_L<-M1_U-29
-M2_U<-M1_L-1
-M2_L<-M2_U-29
-M3_U<-M2_L-1
-M3_L<-M3_U-29
-Sem<-M3_L-1
-lastyear<-Sem-180
-
-### Serie franjas 
-Franjas<-read_excel(paste0(ruta,"/Time LE Franjas_2.xlsx"),
-                    col_types = c("text","text","date","date","numeric")) %>% drop_na() %>% 
-  mutate(`Start Time` = format(`Start Time`, format = "%H:%M:%S")) %>% mutate(Inicio=substr(`Start Time`,1,5)) %>% rename(`rat#` = `P.2+`)
-
-#####################ojito monica ocupo p2+ y yo p.2+ hacer el cambio el vienrees ver esta parte del codigo
-
-
+# Niveles maestros ordenados para alinear el eje X en Grid y Serie conjunta
+periodos_hist <- c("M6", "M5", "M4", "S12", "S11", "S10", "S9")
+fechas_globales <- Final$Date %>% as.Date() %>% unique() %>% sort() %>% as.character()
+niveles_globales <- c(periodos_hist, fechas_globales)
 ```
 
 
 ```{r include=FALSE}
-# La Función
-
-# La Función
+# Función principal de Franjas (con alineación vertical exacta entre Serie y Variaciones)
 Serie <- function(franja){
   ## 1. Filtro diario (Aprox. las últimas 8 semanas)
   filtro <- Final %>% 
@@ -202,18 +230,44 @@ Serie <- function(franja){
       variación = (`rat#` / rat_prev - 1) * 100
     )
   
-  ## 2. Filtro promedios (S9 a S12, M4 a M6 y Semestre)
+  ## 2. Filtro promedios históricos (S9 a S12, M4 a M6 y Semestre)
   filtro2 <- Franjas %>% filter(Inicio == franja)
-  S9  <- filtro2 %>% filter(Date >= S1_L, Date <= S1_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "S9")
-  S10 <- filtro2 %>% filter(Date >= S2_L, Date <= S2_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "S10")
-  S11 <- filtro2 %>% filter(Date >= S3_L, Date <= S3_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "S11")
-  S12 <- filtro2 %>% filter(Date >= S4_L, Date <= S4_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "S12")
-  M4  <- filtro2 %>% filter(Date >= M1_L, Date <= M1_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "M4")
-  M5  <- filtro2 %>% filter(Date >= M2_L, Date <= M2_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "M5")
-  M6  <- filtro2 %>% filter(Date >= M3_L, Date <= M3_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "M6")
-  S1  <- filtro2 %>% filter(Date >= lastyear, Date <= Sem) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "Semestre")
+  S9  <- filtro2 %>% filter(Date >= S1_L, Date <= S1_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "S9")
+  S10 <- filtro2 %>% filter(Date >= S2_L, Date <= S2_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "S10")
+  S11 <- filtro2 %>% filter(Date >= S3_L, Date <= S3_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "S11")
+  S12 <- filtro2 %>% filter(Date >= S4_L, Date <= S4_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "S12")
+  M4  <- filtro2 %>% filter(Date >= M1_L, Date <= M1_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "M4")
+  M5  <- filtro2 %>% filter(Date >= M2_L, Date <= M2_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "M5")
+  M6  <- filtro2 %>% filter(Date >= M3_L, Date <= M3_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "M6")
+  S1  <- filtro2 %>% filter(Date >= lastyear, Date <= Sem) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "Semestre")
 
-  Promedios <- rbind(S1, M6, M5, M4, S12, S11, S10, S9) 
+  sem_texto <- if (nrow(S1) > 0 && !is.na(S1$Rat_miles[1])) round(S1$Rat_miles[1], 0) else "S/D"
+
+  # Promedio anual combinado (Programmes + Timebands sin duplicar fechas)
+  fechas_prog <- as.Date(filtro$Date)
+
+  vals_prog <- filtro %>%
+    filter(as.Date(Date) >= lastyear, as.Date(Date) <= today) %>%
+    pull(`rat#`)
+
+  vals_timebands <- filtro2 %>%
+    filter(
+      as.Date(Date) >= lastyear,
+      as.Date(Date) <= today,
+      !as.Date(Date) %in% fechas_prog
+    ) %>%
+    pull(`rat#`)
+
+  vals_anual <- c(vals_timebands, vals_prog)
+  anual_texto <- if (length(vals_anual) > 0 && !all(is.na(vals_anual))) {
+    round(mean(vals_anual, na.rm = TRUE), 0)
+  } else {
+    "S/D"
+  }
+  
+  
+  Promedios <- bind_rows(M6, M5, M4, S12, S11, S10, S9) %>% 
+    filter(!is.na(Rat_miles))
 
   ### 3. Unir bases
   Diario <- filtro %>% 
@@ -222,118 +276,279 @@ Serie <- function(franja){
     mutate(Date = as.character.Date(Date))
     
   Promedios_F <- Promedios %>% 
-    mutate(`Description` = "Promedio", `rat#` = Rat_miles, rat_prev = NA, `variación` = NA) %>% 
+    mutate(`Description` = "Promedio", `rat#` = Rat_miles, rat_prev = NA_real_, `variación` = NA_real_) %>% 
     select(Date, `Description`, `rat#`, Inicio, rat_prev, `variación`)
     
   ind  <- which(abs(Diario$variación) > 10)
   dias <- Diario[ind, ] %>% 
-    arrange(by = desc(abs(`variación`))) %>% 
+    arrange(desc(abs(`variación`))) %>% 
     mutate(`rat#` = round(`rat#`, 0), rat_prev = round(rat_prev, 0), `variación` = round(`variación`, 1)) 
     
-  FINAL <- rbind(Promedios_F, Diario) %>% 
-    mutate(Date = factor(Date, levels = c(unique(Promedios_F$Date[-1]), unique(Diario$Date))))
+  niveles_x <- c(unique(Promedios_F$Date), unique(Diario$Date))
+  FINAL <- bind_rows(Promedios_F, Diario) %>% 
+    mutate(Date = factor(Date, levels = niveles_x))
 
-  # CREAR IDENTIFICADOR DE BLOQUES CONTINUOS (Evita líneas cruzadas)
+  # Identificador de bloques continuos blindado contra tablas vacías
   FINAL <- FINAL %>%
-    mutate(bloque = cumsum(Description != lag(Description, default = first(Description))))
+    mutate(bloque = if (n() == 0) integer(0) else cumsum(Description != lag(Description, default = first(Description)))) %>%
+    mutate(x_idx = if (n() == 0) integer(0) else seq_len(n()) - 1L)
 
-  ## CÁLCULO DE MEDIA Y BANDAS SIGMA (Exclusivo sobre los datos Diarios recientes)
-  media_diaria <- mean(Diario$`rat#`, na.rm = TRUE)
-  sd_diaria <- sd(Diario$`rat#`, na.rm = TRUE)
-  sigma_sup <- media_diaria + sd_diaria
-  sigma_inf <- media_diaria - sd_diaria
+  n_hist   <- nrow(Promedios_F)
+  n_diario <- nrow(Diario)
+  n_total  <- nrow(FINAL)
+  titulo_prog <- if (nrow(filtro) > 0) filtro$`Description`[nrow(filtro)] else franja
 
-  # DataFrame auxiliar corregido (Cambiamos Sup por Superior e Inf por Inferior)
-  fechas_plot <- levels(FINAL$Date)[-1]
-  df_bandas <- data.frame(
-    Date = factor(fechas_plot, levels = levels(FINAL$Date)),
-    Media = media_diaria,
-    Superior = sigma_sup,
-    Inferior = sigma_inf
+  ## Cálculo de media y bandas sigma sobre los datos diarios recientes
+  media_diaria <- if (n_diario > 0) mean(Diario$`rat#`, na.rm = TRUE) else NA_real_
+  sd_diaria    <- if (n_diario > 1) sd(Diario$`rat#`, na.rm = TRUE) else 0
+  sigma_sup    <- media_diaria + sd_diaria
+  sigma_inf    <- media_diaria - sd_diaria
+
+  df_bandas <- if (n_total > 0 && !is.na(media_diaria)) {
+    data.frame(
+      x_idx    = seq_len(n_total) - 1L,
+      Media    = media_diaria,
+      Superior = sigma_sup,
+      Inferior = sigma_inf
+    )
+  } else {
+    data.frame(x_idx = numeric(0), Media = numeric(0), Superior = numeric(0), Inferior = numeric(0))
+  }
+
+  paleta_base <- c("forestgreen", "orangered", "darkmagenta", "blue", "orange",
+                   "#008080", "firebrick", "goldenrod", "slateblue", "deeppink")
+  n_progs <- max(1, length(unique(FINAL$Description)))
+  colores_uso <- colorRampPalette(paleta_base)(n_progs)
+
+  # Márgenes fijos idénticos para P y V -> garantiza alineación vertical exacta día por día
+  margenes_fijos <- list(l = 65, r = 60, t = 40, b = 85, autoexpand = FALSE)
+
+  ## 4. Gráfica de Serie (P)
+  anotaciones_P <- list(
+    list(x = 0.01, y = 1.08, text = paste("(-) Semestre:", sem_texto), showarrow = FALSE, xref = "paper", yref = "paper", xanchor = "left")
+  )
+  if (!is.na(media_diaria)) {
+    anotaciones_P <- c(anotaciones_P, list(
+      list(x = 1.01, y = media_diaria, text = "μ",   showarrow = FALSE, xref = "paper", yref = "y", xanchor = "left"),
+      list(x = 1.01, y = sigma_sup,    text = "μ+σ", showarrow = FALSE, xref = "paper", yref = "y", xanchor = "left"),
+      list(x = 1.01, y = sigma_inf,    text = "μ-σ", showarrow = FALSE, xref = "paper", yref = "y", xanchor = "left")
+    ))
+  }
+
+  P <- plot_ly()
+  if (nrow(df_bandas) > 0) {
+    P <- P %>%
+      add_lines(
+        data = df_bandas, x = ~x_idx, y = ~Media,
+        line = list(color = "royalblue", dash = "dash", width = 2),
+        hoverinfo = "text",
+        text = ~paste("<b>μ:</b>", round(Media, 1)),
+        name = "μ"
+      ) %>%
+      add_lines(
+        data = df_bandas, x = ~x_idx, y = ~Superior,
+        line = list(color = "gray", dash = "dot", width = 1.5),
+        hoverinfo = "text",
+        text = ~paste("<b>μ+σ:</b>", round(Superior, 1)),
+        name = "+σ"
+      ) %>%
+      add_lines(
+        data = df_bandas, x = ~x_idx, y = ~Inferior,
+        line = list(color = "gray", dash = "dot", width = 1.5),
+        hoverinfo = "text",
+        text = ~paste("<b>μ-σ:</b>", round(Inferior, 1)),
+        name = "-σ"
+      )
+  }
+
+  if (n_total > 0) {
+    P <- P %>%
+      add_trace(
+        data = FINAL, 
+        x = ~x_idx, y = ~`rat#`,
+        color = ~`Description`, split = ~bloque, 
+        colors = colores_uso,
+        type = "scatter", mode = "lines+markers",
+        hoverinfo = "text",
+        text = ~paste(
+          "</br> Programa: ", `Description`,
+          "</br> Fecha: ", Date,
+          "</br> Rat miles: ", round(`rat#`, 0),
+          "</br> Variación: ", ifelse(is.na(`variación`), "S/D", paste0(round(`variación`, 1), "%"))
+        )
+      )
+  }
+
+  P <- P %>% 
+    layout(
+      title = titulo_prog,
+      xaxis = list(
+        title = "Fecha",
+        domain = c(0, 1),
+        range = c(-0.5, max(0.5, n_total - 0.5)),
+        tickmode = "array",
+        tickvals = if (n_total > 0) seq_len(n_total) - 1L else numeric(0),
+        ticktext = niveles_x,
+        tickangle = -90,
+        tickfont = list(size = params$size_x_franjas)
+      ),
+      yaxis = list(title = "Rating miles"),
+      annotations = anotaciones_P,
+      margin = margenes_fijos
+    ) %>% 
+    hide_legend()
+
+  ## 5. Gráfica de Variaciones (V) alineada verticalmente con los días de P
+  # Proporción exacta ocupada por los periodos históricos (M6..S9) en la gráfica superior
+  p_hist <- if (n_total > 0) n_hist / n_total else 0
+
+  Diario_V <- Diario %>%
+    mutate(
+      x_idx = if (n() == 0) integer(0) else seq_len(n()) - 1L,
+      var_round = round(`variación`, 1)
+    )
+
+  # Construcción de segmentos (tallos del lollipop) positivos y negativos
+  hacer_segmentos <- function(df_sub) {
+    if (nrow(df_sub) == 0) return(data.frame(x = numeric(0), y = numeric(0)))
+    do.call(rbind, lapply(seq_len(nrow(df_sub)), function(i) {
+      data.frame(x = c(df_sub$x_idx[i], df_sub$x_idx[i], NA), y = c(0, df_sub$variación[i], NA))
+    }))
+  }
+
+  seg_pos <- hacer_segmentos(Diario_V %>% filter(!is.na(`variación`), `variación` > 0))
+  seg_neg <- hacer_segmentos(Diario_V %>% filter(!is.na(`variación`), `variación` <= 0))
+
+  y_vals <- Diario_V$variación[!is.na(Diario_V$variación)]
+  y_min  <- min(c(-33, y_vals), na.rm = TRUE) * 1.18
+  y_max  <- max(c(33,  y_vals), na.rm = TRUE) * 1.18
+
+  x_fin_v <- max(0.5, n_diario - 0.5)
+  guias_h <- list(
+    list(type = "line", xref = "x", yref = "y", x0 = -0.5, x1 = x_fin_v, y0 = 0,   y1 = 0,   line = list(color = "#cccccc", width = 1)),
+    list(type = "line", xref = "x", yref = "y", x0 = -0.5, x1 = x_fin_v, y0 = 10,  y1 = 10,  line = list(color = "gray", width = 1, dash = "dash")),
+    list(type = "line", xref = "x", yref = "y", x0 = -0.5, x1 = x_fin_v, y0 = -10, y1 = -10, line = list(color = "gray", width = 1, dash = "dash")),
+    list(type = "line", xref = "x", yref = "y", x0 = -0.5, x1 = x_fin_v, y0 = 20,  y1 = 20,  line = list(color = "gray", width = 1, dash = "dot")),
+    list(type = "line", xref = "x", yref = "y", x0 = -0.5, x1 = x_fin_v, y0 = -20, y1 = -20, line = list(color = "gray", width = 1, dash = "dot")),
+    list(type = "line", xref = "x", yref = "y", x0 = -0.5, x1 = x_fin_v, y0 = 30,  y1 = 30,  line = list(color = "gray", width = 1, dash = "longdash")),
+    list(type = "line", xref = "x", yref = "y", x0 = -0.5, x1 = x_fin_v, y0 = -30, y1 = -30, line = list(color = "gray", width = 1, dash = "longdash"))
   )
 
-  ## 4. Gráfica de Serie (Plotly)
-  P <- plot_ly() %>% 
-    # Línea de Media (μ) con tooltip
-    add_lines(
-      data = df_bandas, x = ~Date, y = ~Media,
-      line = list(color = "royalblue", dash = "dash", width = 2),
-      hoverinfo = "text",
-      text = ~paste("<b>μ:</b>", round(Media, 1)),
-      name = "μ"
-    ) %>%
-    # Línea de +1 Sigma (+σ) con tooltip
-    add_lines(
-      data = df_bandas, x = ~Date, y = ~Superior,
-      line = list(color = "gray", dash = "dot", width = 1.5),
-      hoverinfo = "text",
-      text = ~paste("<b>μ+σ:</b>", round(Superior, 1)),
-      name = "+σ"
-    ) %>%
-    # Línea de -1 Sigma (-σ) con tooltip
-    add_lines(
-      data = df_bandas, x = ~Date, y = ~Inferior,
-      line = list(color = "gray", dash = "dot", width = 1.5),
-      hoverinfo = "text",
-      text = ~paste("<b>μ-σ:</b>", round(Inferior, 1)),
-      name = "-σ"
-    ) %>%
-    # Datos de los Programas 
-    add_trace(
-      data = FINAL[-1, ], 
-      x = ~Date, y = ~`rat#`,
-      color = ~`Description`, split = ~bloque, 
-      colors = c('forestgreen', 'orangered', "darkmagenta", "blue", "orange"),
-      type = 'scatter', mode = "lines+markers",
-      hoverinfo = 'text',
-      text = ~paste(
-        '</br> Programa: ', `Description`,
-        '</br> Fecha: ', Date,
-        '</br> Rat miles: ', round(`rat#`, 0),
-        '</br> Variación: ', round(`variación`, 1), "%"
-      )
-    ) %>% 
-    layout(
-      title = paste(filtro$`Description`[nrow(filtro)]),
-      xaxis = list(title = 'Fecha'),
-      yaxis = list(title = 'Rating miles'),
-      annotations = list(
-        list(x = 0.17, y = 1, text = paste("(-) Semestre: ", round(FINAL[1, 3], 0)), showarrow = FALSE, xref = 'paper', yref = 'paper'),
-        # Etiquetas fijas a la derecha
-        list(x = 1.02, y = media_diaria, text = "μ", showarrow = FALSE, xref = 'paper', yref = 'y', xanchor = 'left'),
-        list(x = 1.02, y = sigma_sup, text = "μ+σ", showarrow = FALSE, xref = 'paper', yref = 'y', xanchor = 'left'),
-        list(x = 1.02, y = sigma_inf, text = "μ-σ", showarrow = FALSE, xref = 'paper', yref = 'y', xanchor = 'left')
+  anotaciones_V <- list()
+
+  # Si existen agrupaciones históricas arriba (M6..S9), ocupamos el espacio debajo de ellas
+  # con una tarjeta ejecutiva de indicadores para evitar cualquier hueco en blanco
+  if (p_hist >= 0.10) {
+    max_alza  <- if (length(y_vals) > 0 && any(y_vals > 0)) paste0("+", round(max(y_vals), 1), "%") else "0.0%"
+    max_caida <- if (length(y_vals) > 0 && any(y_vals < 0)) paste0(round(min(y_vals), 1), "%") else "0.0%"
+    n_alertas <- sum(abs(y_vals) > 10)
+    mu_txt    <- if (!is.na(media_diaria)) round(media_diaria, 0) else "S/D"
+    sd_txt    <- if (!is.na(sd_diaria)) paste0("±", round(sd_diaria, 0)) else "S/D"
+
+    x_card_L <- -0.055
+    x_card_R <- p_hist - 0.048
+    x_card_C <- (x_card_L + x_card_R) / 2
+
+    guias_h <- c(guias_h, list(
+      list(
+        type = "rect", xref = "paper", yref = "paper",
+        x0 = x_card_L, x1 = x_card_R, y0 = 0.02, y1 = 0.98,
+        fillcolor = "#f8f9fb", line = list(color = "#e0e0e0", width = 1)
       ),
-      margin = list(r = 60) 
-    ) %>% 
-    hide_legend()
+      list(
+        type = "rect", xref = "paper", yref = "paper",
+        x0 = x_card_L, x1 = x_card_R, y0 = 0.86, y1 = 0.98,
+        fillcolor = "#ea1e63", line = list(color = "#ea1e63", width = 0)
+      )
+    ))
 
-  ## 5. Gráfica de Variaciones (ggplotly)
-  Diario <- Diario %>% mutate(Type = ifelse(`variación` > 0, "Positiva", "Negativa"))
-  
-  v <- Diario %>% ggplot(aes(x = Date, y = `variación`)) +
-    geom_segment(aes(x = Date, xend = Date, y = 0, yend = `variación`, col = Type)) +
-    geom_point(size = 1, pch = 21, bg = "black") +
-    scale_color_manual(values = c("red", "forestgreen")) +
-    theme_minimal() +
-    theme(axis.text.x = element_text(angle = 270)) +
-    geom_text_repel(label = Diario$`variación`) +
-    geom_hline(aes(yintercept = 10), linetype = "dashed", lwd = 0.5, col = "gray") +
-    geom_hline(aes(yintercept = -10), linetype = "dashed", lwd = 0.5, col = "gray") +
-    geom_hline(aes(yintercept = 20), linetype = "dotted", lwd = 0.5, col = "gray") +
-    geom_hline(aes(yintercept = -20), linetype = "dotted", lwd = 0.5, col = "gray") +
-    geom_hline(aes(yintercept = 30), linetype = "longdash", lwd = 0.5, col = "gray") +
-    geom_hline(aes(yintercept = -30), linetype = "longdash", lwd = 0.5, col = "gray")
+    texto_resumen <- paste0(
+      "<b>Anual:</b> ", anual_texto, "<br>",
+      "<b>μ diario:</b> ", mu_txt, "<br>",
+      "<b>Banda σ:</b> ", sd_txt, "<br>",
+      "<b>Máx alza:</b> <span style='color:forestgreen'>", max_alza, "</span><br>",
+      "<b>Máx caída:</b> <span style='color:red'>", max_caida, "</span><br>",
+      "<b>Días >±10%:</b> ", n_alertas
+    )
 
-  V <- ggplotly(v) %>% 
+    anotaciones_V <- list(
+      list(
+        x = x_card_C, y = 0.92, xref = "paper", yref = "paper",
+        text = "<b style='color:white'>Resumen franja</b>",
+        showarrow = FALSE, xanchor = "center", yanchor = "middle",
+        font = list(size = 10.5, color = "white")
+      ),
+      list(
+        x = x_card_L + 0.008, y = 0.44, xref = "paper", yref = "paper",
+        text = texto_resumen,
+        showarrow = FALSE, xanchor = "left", yanchor = "middle", align = "left",
+        font = list(size = 10, color = "#333333")
+      )
+    )
+  }
+
+  V <- plot_ly()
+  if (nrow(seg_pos) > 0) {
+    V <- V %>% add_lines(
+      data = seg_pos, x = ~x, y = ~y,
+      line = list(color = "forestgreen", width = 1.8),
+      hoverinfo = "none"
+    )
+  }
+  if (nrow(seg_neg) > 0) {
+    V <- V %>% add_lines(
+      data = seg_neg, x = ~x, y = ~y,
+      line = list(color = "red", width = 1.8),
+      hoverinfo = "none"
+    )
+  }
+
+  pts_var <- Diario_V %>% filter(!is.na(`variación`))
+  if (nrow(pts_var) > 0) {
+    V <- V %>% add_trace(
+      data = pts_var,
+      x = ~x_idx, y = ~`variación`,
+      type = "scatter", mode = "markers+text",
+      marker = list(color = "black", size = 5.5),
+      text = ~as.character(var_round),
+      textposition = ~ifelse(`variación` >= 0, "top center", "bottom center"),
+      textfont = list(size = 8.5, color = "#222222"),
+      hoverinfo = "text",
+      hovertext = ~paste(
+        "</br> Programa: ", `Description`,
+        "</br> Fecha: ", Date,
+        "</br> Rat miles: ", round(`rat#`, 0),
+        "</br> Variación: ", var_round, "%"
+      )
+    )
+  }
+
+  V <- V %>%
     layout(
-      title = paste("Variaciones de", Diario$`Description`[nrow(Diario)]),
-      xaxis = list(title = 'Fecha'),
-      yaxis = list(title = 'Variación')
-    ) %>% 
+      title = paste("Variaciones de", titulo_prog),
+      xaxis = list(
+        title = "Fecha",
+        domain = c(p_hist, 1),
+        range = c(-0.5, x_fin_v),
+        tickmode = "array",
+        tickvals = if (n_diario > 0) seq_len(n_diario) - 1L else numeric(0),
+        ticktext = Diario_V$Date,
+        tickangle = -90,
+        tickfont = list(size = params$size_x_franjas)
+      ),
+      yaxis = list(
+        title = list(text = "Variación", standoff = 4),
+        anchor = "x",
+        range = c(y_min, y_max),
+        zeroline = FALSE
+      ),
+      shapes = guias_h,
+      annotations = anotaciones_V,
+      margin = margenes_fijos
+    ) %>%
     hide_legend()
 
-  return(list(P, V, FINAL, dias))
+  return(list(P, V, FINAL %>% select(-x_idx), dias))
 }
 
 SerieGrid <- function(franja){
@@ -354,66 +569,65 @@ SerieGrid <- function(franja){
   
   ## 2. Filtro promedios
   filtro2 <- Franjas %>% filter(Inicio == franja)
-  S9  <- filtro2 %>% filter(Date >= S1_L, Date <= S1_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "S9")
-  S10 <- filtro2 %>% filter(Date >= S2_L, Date <= S2_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "S10")
-  S11 <- filtro2 %>% filter(Date >= S3_L, Date <= S3_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "S11")
-  S12 <- filtro2 %>% filter(Date >= S4_L, Date <= S4_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "S12")
-  M4  <- filtro2 %>% filter(Date >= M1_L, Date <= M1_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "M4")
-  M5  <- filtro2 %>% filter(Date >= M2_L, Date <= M2_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "M5")
-  M6  <- filtro2 %>% filter(Date >= M3_L, Date <= M3_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "M6")
-  S1  <- filtro2 %>% filter(Date >= lastyear, Date <= Sem) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`)) %>% mutate(Date = "Semestre")
+  S9  <- filtro2 %>% filter(Date >= S1_L, Date <= S1_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "S9")
+  S10 <- filtro2 %>% filter(Date >= S2_L, Date <= S2_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "S10")
+  S11 <- filtro2 %>% filter(Date >= S3_L, Date <= S3_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "S11")
+  S12 <- filtro2 %>% filter(Date >= S4_L, Date <= S4_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "S12")
+  M4  <- filtro2 %>% filter(Date >= M1_L, Date <= M1_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "M4")
+  M5  <- filtro2 %>% filter(Date >= M2_L, Date <= M2_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "M5")
+  M6  <- filtro2 %>% filter(Date >= M3_L, Date <= M3_U) %>% group_by(Inicio) %>% summarise(Rat_miles = mean(`rat#`, na.rm = TRUE), .groups = "drop") %>% mutate(Date = "M6")
 
-  Promedios <- rbind(S1, M6, M5, M4, S12, S11, S10, S9) 
+  Promedios <- bind_rows(M6, M5, M4, S12, S11, S10, S9) %>% 
+    filter(!is.na(Rat_miles))
 
-  ### 3. Unir bases
+  ### 3. Unir bases con niveles maestros para sincronizar las 14 subgráficas del Grid
   Diario <- filtro %>% 
     select(Date, `Description`, `rat#`, Inicio, rat_prev, `variación`) %>% 
     arrange(Date) %>% 
     mutate(Date = as.character.Date(Date))
     
   Promedios_F <- Promedios %>% 
-    mutate(`Description` = "Promedio", `rat#` = Rat_miles, rat_prev = NA, `variación` = NA) %>% 
+    mutate(`Description` = "Promedio", `rat#` = Rat_miles, rat_prev = NA_real_, `variación` = NA_real_) %>% 
     select(Date, `Description`, `rat#`, Inicio, rat_prev, `variación`)
     
-  FINAL <- rbind(Promedios_F, Diario) %>% 
-    mutate(Date = factor(Date, levels = c(unique(Promedios_F$Date[-1]), unique(Diario$Date))))
+  FINAL <- bind_rows(Promedios_F, Diario) %>% 
+    mutate(Date = factor(Date, levels = niveles_globales))
 
-  # Identificador de bloques continuos para evitar trazos cruzados en el tiempo
   FINAL <- FINAL %>%
-    mutate(bloque = cumsum(Description != lag(Description, default = first(Description))))
+    mutate(bloque = if (n() == 0) integer(0) else cumsum(Description != lag(Description, default = first(Description))))
+
+  paleta_grid <- c("forestgreen", "orangered", "darkmagenta", "blue", "orange", "#008080")
+  colores_grid <- colorRampPalette(paleta_grid)(max(1, length(unique(FINAL$Description))))
+  titulo_prog <- if (nrow(filtro) > 0) filtro$`Description`[nrow(filtro)] else franja
 
   ## 4. Gráfica de Serie (Plotly)
   P <- plot_ly(
-    FINAL[-1, ],
+    FINAL,
     x = ~Date,
     y = ~`rat#`,
     color = ~`Description`,
     split = ~bloque,
-    colors = c('forestgreen', 'orangered', "darkmagenta"),
-    type = 'scatter',
+    colors = colores_grid,
+    type = "scatter",
     mode = "lines+markers",
-    hoverinfo = 'text',
+    hoverinfo = "text",
     text = ~paste(
-      '</br> Programa ', `Description`,
-      '</br> Fecha ', Date,
-      '</br> Rat miles: ', round(`rat#`, 0),
-      '</br> Variación: ', round(`variación`, 1), "%"
+      "</br> Programa ", `Description`,
+      "</br> Fecha ", Date,
+      "</br> Rat miles: ", round(`rat#`, 0),
+      "</br> Variación: ", ifelse(is.na(`variación`), "S/D", paste0(round(`variación`, 1), "%"))
     )
   ) %>% 
   layout(
-    title = paste(filtro$`Description`[nrow(filtro)]),
-    xaxis = list(title = 'Fecha'),
-    yaxis = list(title = 'Rating miles')
-   # annotations = list(
-    #  list(
-     #   x = 0.17, 
-      #  y = 1, 
-       # text = paste("(-) Semestre: ", round(FINAL[1, 3], 0)), 
-      #  showarrow = FALSE, 
-      #  xref = 'paper', 
-      #  yref = 'paper'
-    #  )
-  #  )
+    title = titulo_prog,
+    xaxis = list(
+      title = "",
+      categoryorder = "array",
+      categoryarray = niveles_globales,
+      tickangle = -90,
+      tickfont = list(size = params$size_x_grid)
+    ),
+    yaxis = list(title = "Rating miles")
   ) %>% 
   hide_legend()
 
@@ -424,33 +638,41 @@ SerieGrid <- function(franja){
 Franjas {data-orientation=rows }
 ==========================================================================
 
-Row {.tabset .tabset-fade data-height=850}
+Row {.tabset .tabset-fade data-height=880}
 -----------------------------------------------------------------------
 
 ### 06:00-07:00
 
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f6 <- Serie("06:00")
 f6[[1]]
 ```
+</div>
+</div>
 
-
+<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
+<div style="width:100%;">
+```{r,fig.width=12,fig.height=4}
+f6[[2]]
+```
+</div>
+</div>
 
 ### 07:00-08:00
 
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f7<-Serie("07:00")
+f7 <- Serie("07:00")
 f7[[1]]
 ```
 </div>
 </div>
 
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f7[[2]]
 ```
@@ -458,249 +680,287 @@ f7[[2]]
 </div>
 
 ### 08:00-09:00
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f8<-Serie("08:00")
+f8 <- Serie("08:00")
 f8[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f8[[2]]
 ```
 </div>
 </div>
+
 ### 09:00-12:00
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f9<-Serie("09:00")
+f9 <- Serie("09:00")
 f9[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f9[[2]]
 ```
 </div>
 </div>
+
 ### 12:00-13:30
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f12<-Serie("12:00")
+f12 <- Serie("12:00")
 f12[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f12[[2]]
 ```
 </div>
 </div>
+
 ### 13:30-14:30
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f13<-Serie("13:30")
+f13 <- Serie("13:30")
 f13[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f13[[2]]
 ```
 </div>
 </div>
+
 ### 14:30-15:30
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f14<-Serie("14:30")
+f14 <- Serie("14:30")
 f14[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f14[[2]]
 ```
 </div>
 </div>
+
 ### 15:30-16:30
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f15<-Serie("15:30")
+f15 <- Serie("15:30")
 f15[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f15[[2]]
 ```
 </div>
 </div>
+
 ### 16:30-18:30
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f16<-Serie("16:30")
+f16 <- Serie("16:30")
 f16[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f16[[2]]
 ```
 </div>
 </div>
+
 ### 18:30-19:30
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f18<-Serie("18:30")
+f18 <- Serie("18:30")
 f18[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f18[[2]]
 ```
 </div>
 </div>
+
 ### 19:30-20:30
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f19<-Serie("19:30")
+f19 <- Serie("19:30")
 f19[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f19[[2]]
 ```
 </div>
 </div>
+
 ### 20:30-21:30
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f20<-Serie("20:30")
+f20 <- Serie("20:30")
 f20[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f20[[2]]
 ```
 </div>
 </div>
+
 ### 21:30-22:30
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f21<-Serie("21:30")
+f21 <- Serie("21:30")
 f21[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f21[[2]]
 ```
 </div>
 </div>
+
 ### 22:30-23:07
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
-f22<-Serie("22:30")
+f22 <- Serie("22:30")
 f22[[1]]
 ```
 </div>
 </div>
+
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
-<div>
+<div style="width:100%;">
 ```{r,fig.width=12,fig.height=4}
 f22[[2]]
 ```
 </div>
 </div>
 
+
 Grid {data-orientation=rows }
 ==========================================================================
 
-Row {.tabset .tabset-fade data-height=500}
+Row {.tabset .tabset-fade data-height=720}
 -----------------------------------------------------------------------
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
 <div>
 ```{r,fig.width=12,fig.height=7}
 # Lista de horarios
-horarios <- c("06:00","07:00","08:00","09:00","12:00","13:30","14:30","15:30","16:30",
-              "18:30","19:30","20:30","21:30","22:30")
+horarios <- c("06:00", "07:00", "08:00", "09:00", "12:00", "13:30", "14:30", "15:30", "16:30",
+              "18:30", "19:30", "20:30", "21:30", "22:30")
 
-
-# Generar lista de plots SIN título interno y con tamaño de texto en eje x
+# Generar lista de plots sin título individual y con etiquetas controladas por parámetro
 plots <- map(horarios, ~ SerieGrid(.x)[[1]] %>%
                layout(
                  title = NULL,
-                 showticklabels = FALSE# 🔹 anula título local
-                 
+                 xaxis = list(
+                   title = "",
+                   categoryorder = "array",
+                   categoryarray = niveles_globales,
+                   tickangle = -90,
+                   tickfont = list(size = params$size_x_grid)
+                 )
                ))
 
-
-
-# Crear el subplot con escalas libres
+# Crear el subplot con escalas libres en Y y eje X compartido
 p <- subplot(plots, nrows = 4, shareX = TRUE, shareY = FALSE)
 
-# Agregar títulos flotantes
-
-p %>% layout(title = "Grid Series",
+# Agregar títulos flotantes alineados a las 14 posiciones
+p %>% layout(
+  title = "Grid Series",
+  margin = list(b = 70),
   annotations = list(
     # Fila 1
-    list(x = 0.09, y = 1,    text = "06:00", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.37, y = 1,    text = "07:00", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.62, y = 1,    text = "08:00", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.90, y = 1,    text = "09:00", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.09, y = 1.00, text = "06:00", showarrow = FALSE, xref = "paper", yref = "paper"),
+    list(x = 0.37, y = 1.00, text = "07:00", showarrow = FALSE, xref = "paper", yref = "paper"),
+    list(x = 0.62, y = 1.00, text = "08:00", showarrow = FALSE, xref = "paper", yref = "paper"),
+    list(x = 0.90, y = 1.00, text = "09:00", showarrow = FALSE, xref = "paper", yref = "paper"),
     # Fila 2
-    list(x = 0.09, y = 0.72, text = "12:00", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.37, y = 0.72, text = "13:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.62, y = 0.72, text = "14:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.90, y = 0.72, text = "15:30", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.09, y = 0.72, text = "12:00", showarrow = FALSE, xref = "paper", yref = "paper"),
+    list(x = 0.37, y = 0.72, text = "13:30", showarrow = FALSE, xref = "paper", yref = "paper"),
+    list(x = 0.62, y = 0.72, text = "14:30", showarrow = FALSE, xref = "paper", yref = "paper"),
+    list(x = 0.90, y = 0.72, text = "15:30", showarrow = FALSE, xref = "paper", yref = "paper"),
     # Fila 3
-    list(x = 0.09, y = 0.46, text = "16:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.37, y = 0.46, text = "18:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.62, y = 0.46, text = "19:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.90, y = 0.46, text = "20:30", showarrow = FALSE, xref='paper', yref='paper'),
+    list(x = 0.09, y = 0.46, text = "16:30", showarrow = FALSE, xref = "paper", yref = "paper"),
+    list(x = 0.37, y = 0.46, text = "18:30", showarrow = FALSE, xref = "paper", yref = "paper"),
+    list(x = 0.62, y = 0.46, text = "19:30", showarrow = FALSE, xref = "paper", yref = "paper"),
+    list(x = 0.90, y = 0.46, text = "20:30", showarrow = FALSE, xref = "paper", yref = "paper"),
     # Fila 4
-    list(x = 0.09, y = 0.16, text = "21:30", showarrow = FALSE, xref='paper', yref='paper'),
-    list(x = 0.37, y = 0.16, text = "22:30", showarrow = FALSE, xref='paper', yref='paper')
+    list(x = 0.09, y = 0.19, text = "21:30", showarrow = FALSE, xref = "paper", yref = "paper"),
+    list(x = 0.37, y = 0.19, text = "22:30", showarrow = FALSE, xref = "paper", yref = "paper")
   )
 )
-
 ```
 </div>
 </div>
@@ -709,39 +969,66 @@ p %>% layout(title = "Grid Series",
 Serie conjunta {data-orientation=rows }
 ==========================================================================
 
-Row {.tabset .tabset-fade data-height=400}
+Row {.tabset .tabset-fade data-height=450}
 -----------------------------------------------------------------------
 
 <div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
 <div>
-
 ```{r,fig.width=12,fig.height=5}
-BaseJunta<-rbind(Serie("06:00")[[3]],Serie("07:00")[[3]],Serie("08:00")[[3]],Serie("09:00")[[3]],Serie("12:00")[[3]],Serie("13:30")[[3]],Serie("14:30")[[3]],Serie("15:30")[[3]],Serie("16:30")[[3]],Serie("18:30")[[3]],Serie("19:30")[[3]],Serie("20:30")[[3]],Serie("21:30")[[3]],Serie("22:30")[[3]])
-n<-length(levels(BaseJunta$Date))
-levels(BaseJunta$Date)<-c(levels(BaseJunta$Date)[1:8],levels(BaseJunta$Date)[9:n] %>% as.Date() %>% sort() %>% as.character.Date())
-#BaseJunta %>% ggplot(aes(x=Date,y=`rat#`,group=Inicio,col=Inicio))+geom_line()
+BaseJunta <- bind_rows(
+  f6[[3]], f7[[3]], f8[[3]], f9[[3]], f12[[3]], f13[[3]], f14[[3]],
+  f15[[3]], f16[[3]], f18[[3]], f19[[3]], f20[[3]], f21[[3]], f22[[3]]
+)
 
-plot_ly(BaseJunta,x=~Date,y=~`rat#`, color=~`Inicio` , type = 'scatter',mode="lines-markers",hoverinfo = 'text',
-                   text = ~paste('</br> Programa ', `Description`,
-                                 '</br> Franja ', Inicio,
-                                 '</br> Fecha ', Date,
-                                 '</br> Rat miles: ', round(`rat#`,0),
-                                 '</br> Variación: ', round(`variación`,1),"%"))%>% add_trace(y=~`rat#`,  mode = 'markers',symbols="square",color~ `Inicio`,showlegend = FALSE) %>% 
-  layout(title = "Rating Miles por franja",
-         xaxis = list(title = 'Fecha'),
-         yaxis = list(title = 'Rating miles'),
-         legend = list(
-           orientation = "h",
-           xanchor = "center",
-           x = 0.5,
-           y = -0.3
-         ))
+# Ordenamiento dinámico de periodos y fechas sin depender de índices fijos
+fechas_presentes <- unique(as.character(BaseJunta$Date))
+dias_ordenados <- fechas_presentes[!fechas_presentes %in% periodos_hist] %>%
+  as.Date() %>%
+  sort() %>%
+  as.character()
+niveles_conjunta <- c(periodos_hist[periodos_hist %in% fechas_presentes], dias_ordenados)
+
+BaseJunta <- BaseJunta %>%
+  mutate(Date = factor(as.character(Date), levels = niveles_conjunta))
+
+plot_ly(
+  BaseJunta,
+  x = ~Date,
+  y = ~`rat#`,
+  color = ~`Inicio`,
+  type = "scatter",
+  mode = "lines+markers",
+  hoverinfo = "text",
+  text = ~paste(
+    "</br> Programa ", `Description`,
+    "</br> Franja ", Inicio,
+    "</br> Fecha ", Date,
+    "</br> Rat miles: ", round(`rat#`, 0),
+    "</br> Variación: ", ifelse(is.na(`variación`), "S/D", paste0(round(`variación`, 1), "%"))
+  )
+) %>% 
+  layout(
+    title = "Rating Miles por franja",
+   xaxis = list(
+      title = "Fecha",
+      tickangle = -90,
+      tickfont = list(size = 8)  # <-- Agrega esta línea (ajusta el número a tu gusto)
+    ),
+    yaxis = list(title = "Rating miles"),
+    legend = list(
+      orientation = "h",
+      xanchor = "center",
+      x = 0.5,
+      y = -0.35,
+      font = list(size = 10)
+    )
+  )
 ```
-
 </div>
 </div>
 
-Resumen {data-orientation=rows }
+
+Análisis de variaciones {data-orientation=rows }
 ==========================================================================
 
 Row {.tabset .tabset-fade data-height=400}
@@ -750,116 +1037,127 @@ Row {.tabset .tabset-fade data-height=400}
 <font size="5" color="#424242">Días con variaciones mayores al 10% (últimas 8 semanas)</font>
 </center>
 
-<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
+```{r, include=FALSE}
+Resumen <- bind_rows(
+  f6[[4]], f7[[4]], f8[[4]], f9[[4]], f12[[4]], f13[[4]], f14[[4]],
+  f15[[4]], f16[[4]], f18[[4]], f19[[4]], f20[[4]], f21[[4]], f22[[4]]
+)
 
-<div>
-```{r,results='asis'}
-Resumen<-rbind(f6[[4]],f7[[4]],f8[[4]],f9[[4]],f12[[4]],f13[[4]],f14[[4]],f15[[4]],f16[[4]],f18[[4]],f19[[4]],f20[[4]],f21[[4]],f22[[4]])
-
-tabla<-function(franja){
-#franja="07:00"
-Filtro<-Resumen %>% filter(Inicio==franja) 
-Filtro %>%
-  mutate(variación = cell_spec(Filtro$variación, bold = TRUE,
-                                color = ifelse(Filtro$variación > 0, "green", "red"))) %>%
-  kable(caption = paste(franja), escape = FALSE, format = "html") %>%
-  kable_styling(bootstrap_options = "condensed",
-                full_width = FALSE, font_size = 12, position = "center")
+tabla <- function(franja){
+  Filtro <- Resumen %>% filter(Inicio == franja)
+  if (nrow(Filtro) == 0) {
+    vacio <- data.frame(Mensaje = "Sin variaciones mayores al ±10% en el periodo")
+    return(
+      kable(vacio, caption = paste(franja), format = "html") %>%
+        kable_styling(bootstrap_options = "condensed", full_width = FALSE, font_size = 12, position = "center")
+    )
+  }
+  Filtro %>%
+    mutate(variación = cell_spec(
+      Filtro$variación,
+      bold = TRUE,
+      color = ifelse(Filtro$variación > 0, "green", "red")
+    )) %>%
+    kable(caption = paste(franja), escape = FALSE, format = "html") %>%
+    kable_styling(
+      bootstrap_options = "condensed",
+      full_width = FALSE,
+      font_size = 12,
+      position = "center"
+    )
 }
 ```
 
-<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
+<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:flex-start;">
 <div>
 ```{r}
 tabla("06:00")
 ```
-
 </div>
 <div>
 ```{r}
 tabla("07:00")
 ```
 </div>
+</div>
+
+<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:flex-start;">
 <div>
 ```{r}
 tabla("08:00")
 ```
 </div>
-</div>
-
-<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
 <div>
 ```{r}
 tabla("09:00")
 ```
 </div>
+</div>
+
+<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:flex-start;">
 <div>
 ```{r}
 tabla("12:00")
 ```
 </div>
-</div>
-
-<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
 <div>
 ```{r}
 tabla("13:30")
 ```
 </div>
+</div>
+
+<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:flex-start;">
 <div>
 ```{r}
 tabla("14:30")
 ```
 </div>
-</div>
-
-<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
 <div>
 ```{r}
 tabla("15:30")
 ```
 </div>
+</div>
+
+<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:flex-start;">
 <div>
 ```{r}
 tabla("16:30")
 ```
 </div>
-</div>
-
-<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
 <div>
 ```{r}
 tabla("18:30")
 ```
 </div>
+</div>
+
+<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:flex-start;">
 <div>
 ```{r}
 tabla("19:30")
 ```
 </div>
-</div>
-
-<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
 <div>
 ```{r}
 tabla("20:30")
 ```
 </div>
+</div>
+
+<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:flex-start;">
 <div>
 ```{r}
 tabla("21:30")
 ```
 </div>
-</div>
-
-<div style="display:flex; flex-direction:row; justify-content:space-evenly; align-items:center;">
 <div>
 ```{r}
 tabla("22:30")
 ```
 </div>
 </div>
-
 
 
 # Metodología {data-orientation="rows"}
@@ -906,7 +1204,7 @@ tabla("22:30")
 
   <div class="met-intro">
     <h2>Tablero de Audiencias &mdash; Las Estrellas</h2>
-    <p>Este dashboard monitorea, analiza y compara el desempeño de ratings de los programas transmitidos de lunes a viernes. Se alimenta de dos fuentes complementarias (Programmes y Timebands) extraídas de InsighTV Desktop.</p>
+    <p>Este dashboard monitorea, analiza y compara el desempeño de ratings de los programas transmitidos de lunes a viernes en <strong>14 franjas horarias (06:00&ndash;23:07 hrs)</strong>. Se alimenta de dos fuentes complementarias (<em>Programmes</em> y <em>Timebands</em>) extraídas de InsighTV Desktop.</p>
   </div>
 
   <p class="met-section-label">Fuentes de información</p>
@@ -914,12 +1212,12 @@ tabla("22:30")
     <div class="met-source-card">
       <span class="met-badge met-badge-prog">Programmes</span>
       <h3>Base diaria por emisión</h3>
-      <p>Nombre del programa, fecha, hora exacta de inicio/fin y rating diario. Usada para graficar el desempeño reciente (~últimos 40 días laborables) y detectar variaciones día a día.</p>
+      <p>Nombre del programa, fecha, hora exacta de inicio/fin y rating diario. Usada para graficar el desempeño reciente (~últimas 8 semanas / ~40 días laborables), calcular las bandas estadísticas recientes y detectar variaciones día a día.</p>
     </div>
     <div class="met-source-card">
-      <span class="met-badge met-badge-franja">Franjas</span>
+      <span class="met-badge met-badge-franja">Franjas (Timebands)</span>
       <h3>Base agregada por bloque horario</h3>
-      <p>Agrupada por bloque de tiempo (ej. 09:00–12:00). Permite calcular promedios históricos estandarizados a largo plazo, sin importar cambios de nombre del programa en el pasado.</p>
+      <p>Agrupada por bloque de tiempo (ej. 06:00&ndash;07:00, 09:00&ndash;12:00). Permite calcular promedios históricos estandarizados a largo plazo (Semestre, M6&ndash;M4, S12&ndash;S9) y complementar el promedio anual sin importar cambios de programación previos.</p>
     </div>
   </div>
 
@@ -933,48 +1231,46 @@ tabla("22:30")
         <span>Análisis a detalle por horario</span>
       </div>
       <div class="mod-body">
-        <p>Sub-pestañas por franja horaria (06:00–22:30 hrs). Cada franja despliega dos gráficas complementarias, representa un año móvil:</p>
+        <p>Sub-pestañas interactivas para las <strong>14 franjas horarias (06:00&ndash;22:30 hrs)</strong>. Cada franja despliega dos gráficas alineadas verticalmente sobre una ventana de 1 año móvil:</p>
         <div class="met-sub-list">
           <div class="met-sub-item">
-            <h4>A) Gráfica de tendencia — histórico vs. reciente</h4>
-            <p>Evolución del rating en una ventana de 1 año móvil. Los <strong>puntos azules</strong> (base Franjas) muestran el promedio del semestre anterior y de los meses/semanas previas (Semestre, M6–M4, S12–S9). Los <strong>puntos verdes</strong> (base Programmes) representan los datos exactos de los últimos ~40 días. Si hubo cambio de programación en la franja, cada producción recibe un color distinto. La etiqueta <strong>«(-) Semestre»</strong> en la esquina superior indica el rating promedio del semestre anterior al ultimo mes reportado (M6).</p>
+            <h4>A) Gráfica de tendencia &mdash; histórico vs. reciente</h4>
+            <p>Combina los promedios históricos de la base <em>Franjas</em> (<strong>M6&ndash;M4</strong> y <strong>S12&ndash;S9</strong>) con el desempeño diario exacto de los últimos ~40 días laborables de <em>Programmes</em>. Si hubo cambio de producción en el horario, cada programa se distingue con un color diferente sin cruzar líneas entre bloques. La etiqueta <strong>«(-) Semestre»</strong> en la parte superior indica el promedio del semestre previo a M6. Adicionalmente, integra líneas de referencia estadística calculadas sobre el periodo diario reciente: la <strong>media (&mu;)</strong> en azul punteado y las bandas de <strong>&plusmn;1 desviación estándar (&mu;+&sigma; y &mu;&minus;&sigma;)</strong> en gris para identificar rápidamente días atípicos.</p>
             <div class="met-tag-row">
               <span class="met-tag">Semestre</span>
-              <span class="met-tag">M6 · M5 · M4</span>
-              <span class="met-tag">S12 · S11 · S10 · S9</span>
+              <span class="met-tag">M6 &middot; M5 &middot; M4</span>
+              <span class="met-tag">S12 &middot; S11 &middot; S10 &middot; S9</span>
               <span class="met-tag">~40 días diarios</span>
+              <span class="met-tag">&mu; y &mu; &plusmn; &sigma;</span>
             </div>
           </div>
           <div class="met-sub-item">
-            <h4>B) Gráfica de variación diaria</h4>
-            <p>Cambio porcentual del rating frente al día anterior. Barras verdes = crecimiento, rojas = caída. Líneas guía en los umbrales de <strong>±10 %, ±20 % y ±30 %</strong>. Ideal para detectar comportamientos atípicos y correlacionarlos con eventos externos (partidos, noticias, etc.).</p>
+            <h4>B) Gráfica de variación diaria (alineada día por día)</h4>
+            <p>Muestra el cambio porcentual del rating frente al día hábil anterior, <strong>alineada verticalmente</strong> con cada fecha de la gráfica superior para consultar ambos indicadores bajando la vista de inmediato. Barras verdes indican crecimiento y rojas caída, con líneas guía en <strong>&plusmn;10 %, &plusmn;20 % y &plusmn;30 %</strong>.</p>
+          </div>
+          <div class="met-sub-item">
+            <h4>C) Tarjeta ejecutiva «Resumen franja»</h4>
+            <p>Ubicada debajo de las agrupaciones históricas (M6&ndash;S9) en la gráfica de variaciones para aprovechar ese espacio sin dejar huecos en blanco. Resume los indicadores clave de la franja: <strong>Anual</strong> (promedio combinado del año móvil uniendo <em>Programmes</em> y <em>Timebands</em> sin duplicar fechas), <strong>&mu; diario</strong>, <strong>Banda &sigma;</strong>, <strong>Máx alza</strong>, <strong>Máx caída</strong> y el conteo de <strong>días con variación &gt;&plusmn;10 %</strong>.</p>
           </div>
         </div>
       </div>
     </div>
-    
-    
-    <img src="C:/Seguimiento-LE/images/Franjas.png" alt="Ejemplo visual" class="met-img">
-    
-    <img src="C:/Seguimiento-LE/images/franja 2.png" alt="Ejemplo visual" class="met-img">
-    
-    
-    
 
-    
+    <img src="C:/Seguimiento-LE/images/Franjas.png" alt="Ejemplo visual" class="met-img">
+    <img src="C:/Seguimiento-LE/images/franja 2.png" alt="Ejemplo visual" class="met-img">
 
     <div class="met-module">
       <div class="mod-header">
         <div class="mod-num mod-n2">2</div>
         <h3>Grid</h3>
-        <span>Cuadrícula comparativa</span>
+        <span>Cuadrícula comparativa (14 franjas)</span>
       </div>
       <div class="mod-body">
-        <p>Muestra todas las gráficas de tendencia en una sola vista miniatura con el mismo eje de tiempo. Proporciona una "fotografía completa" del canal de un vistazo: permite detectar si una caída de audiencia fue sistémica (todos los horarios) o focalizada (solo matutinos, solo prime time, etc.).</p>
+        <p>Muestra las <strong>14 gráficas de tendencia (06:00&ndash;22:30 hrs)</strong> en una sola cuadrícula sincronizada sobre el mismo eje temporal maestro. Ofrece una fotografía completa del canal de un vistazo para detectar si un movimiento de audiencia fue sistémico (todos los horarios) o focalizado (solo matutinos, vespertinos o prime time).</p>
       </div>
     </div>
-    
-            <img src="C:/Seguimiento-LE/images/Grid.png" class="met-img">
+
+    <img src="C:/Seguimiento-LE/images/Grid.png" class="met-img">
 
     <div class="met-module">
       <div class="mod-header">
@@ -983,36 +1279,25 @@ tabla("22:30")
         <span>Todas las franjas superpuestas</span>
       </div>
       <div class="mod-body">
-        <p>Coloca la tendencia diaria de todos los horarios encimados en una sola gráfica; cada línea y color representa una franja distinta. Permite analizar la jerarquía y el flujo de audiencia a lo largo del día: qué bloque aporta mayor volumen de rating y cómo se comportan las brechas entre programas.</p>
+        <p>Superpone la serie histórica y diaria de las <strong>14 franjas</strong> en una sola gráfica interactiva, donde cada línea y color representa un horario de inicio. Permite analizar la jerarquía, las brechas entre bloques y el flujo de audiencia a lo largo del día, con posibilidad de activar o aislar horarios desde la leyenda inferior.</p>
       </div>
     </div>
-    
-            <img src="C:/Seguimiento-LE/images/serie conjunta.png" class="met-img">
-    
 
+    <img src="C:/Seguimiento-LE/images/serie conjunta.png" class="met-img">
 
     <div class="met-module">
       <div class="mod-header">
         <div class="mod-num mod-n4">4</div>
-        <h3>Resumen</h3>
+        <h3>Análisis de variaciones</h3>
         <span>Tablas de alertas ejecutivas</span>
       </div>
       <div class="mod-body">
-        <p>Recopila en formato tabla todos los días (últimas 8 semanas) en que un programa tuvo una <strong>variación de rating superior al ±10 %</strong>. El porcentaje aparece resaltado en verde (crecimiento) o rojo (caída). Actúa como bitácora de anomalías: sin necesidad de revisar gráfica por gráfica, el usuario obtiene de inmediato el programa, la fecha y la magnitud del cambio.</p>
+        <p>Recopila en tablas organizadas por franja (06:00&ndash;22:30 hrs) todos los días de las últimas 8 semanas en que un programa registró una <strong>variación de rating superior al &plusmn;10 %</strong>. El porcentaje aparece resaltado en verde (crecimiento) o rojo (caída), ordenando primero los cambios de mayor magnitud. Si una franja no presenta sobresaltos en el periodo, se indica explícitamente.</p>
       </div>
     </div>
 
-
-          <img src="C:/Seguimiento-LE/images/Resumen.png" class="met-img">
-    
+    <img src="C:/Seguimiento-LE/images/Resumen.png" class="met-img">
 
   </div>
 </div>
 ```
-
-
-
-
-
-
-

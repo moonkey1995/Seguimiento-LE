@@ -216,6 +216,7 @@ niveles_globales <- c(periodos_hist, fechas_globales)
 # Función principal de Franjas (con alineación vertical exacta entre Serie y Variaciones)
 Serie <- function(franja){
   ## 1. Filtro diario (Aprox. las últimas 8 semanas)
+  #franja<-"13:30"
   filtro <- Final %>% 
     filter(Inicio == franja) %>%
     group_by(Date, Inicio) %>%
